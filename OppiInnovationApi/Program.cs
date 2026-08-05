@@ -1006,7 +1006,8 @@ api.MapGet("/admin/users", async (HttpContext ctx, InnovationDbContext db) =>
         u.Role, 
         u.PasswordHash,
         u.CreatedAt,
-        ApplicationStatus = db.Applications.Where(a => a.UserId == u.Id).Select(a => a.Status).FirstOrDefault()
+        ApplicationStatus = db.Applications.Where(a => a.UserId == u.Id).Select(a => a.Status).FirstOrDefault(),
+        SubmittedAt = db.Applications.Where(a => a.UserId == u.Id).Select(a => a.SubmittedAt).FirstOrDefault()
     }).ToListAsync();
     return Results.Ok(users);
 });

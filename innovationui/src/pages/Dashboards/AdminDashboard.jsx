@@ -497,8 +497,9 @@ export default function AdminDashboard() {
     if (type === 'users') {
       filename = `registered_users_${userFilter.toLowerCase()}.csv`;
       headers = [
-        { label: 'ID', key: 'id', format: (v) => formatId(v) },
-        { label: 'Name', key: 'name', format: (_, row) => `${row.firstName || ''} ${row.lastName || ''}`.trim() },
+        { label: 'Submission Time', key: 'submittedAt', format: (_, row) => formatIST(row.submittedAt || row.createdAt) },
+        { label: 'First Name', key: 'firstName' },
+        { label: 'Last Name', key: 'lastName' },
         { label: 'Email', key: 'email' },
         { label: 'Mobile', key: 'mobile' },
         { label: 'App Status', key: 'applicationStatus', format: (v) => v ? (v === 'DRAFT' ? 'Draft' : 'Submitted') : 'Registered' }
@@ -835,8 +836,9 @@ export default function AdminDashboard() {
             <table className="dashboard-table">
               <thead>
                 <tr>
-                  <th>ID</th>
-                  <th>Name</th>
+                  <th>Submission Time</th>
+                  <th>First Name</th>
+                  <th>Last Name</th>
                   <th>Email</th>
                   <th>Mobile</th>
                   <th>App Status</th>
@@ -846,8 +848,9 @@ export default function AdminDashboard() {
               <tbody>
                 {paginatedUsers.map(u => (
                   <tr key={u.id}>
-                    <td>{formatId(u.id)}</td>
-                    <td>{u.firstName} {u.lastName}</td>
+                    <td>{formatIST(u.submittedAt || u.createdAt)}</td>
+                    <td>{u.firstName || '—'}</td>
+                    <td>{u.lastName || '—'}</td>
                     <td>{u.email}</td>
                     <td>{u.mobile || '—'}</td>
                     <td>
@@ -866,7 +869,7 @@ export default function AdminDashboard() {
                 ))}
                 {filteredUsers.length === 0 && (
                   <tr>
-                    <td colSpan="6" className="text-center">No users found.</td>
+                    <td colSpan="7" className="text-center">No users found.</td>
                   </tr>
                 )}
               </tbody>

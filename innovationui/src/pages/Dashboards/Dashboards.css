@@ -2020,26 +2020,30 @@
 
   /* Table 3: Registered Users */
   .admin-dashboard-page .users-section .dashboard-table td:nth-child(1)::before {
-    content: "ID" !important;
+    content: "Submission Time" !important;
   }
 
   .admin-dashboard-page .users-section .dashboard-table td:nth-child(2)::before {
-    content: "Name" !important;
+    content: "First Name" !important;
   }
 
   .admin-dashboard-page .users-section .dashboard-table td:nth-child(3)::before {
-    content: "Email" !important;
+    content: "Last Name" !important;
   }
 
   .admin-dashboard-page .users-section .dashboard-table td:nth-child(4)::before {
-    content: "Mobile" !important;
+    content: "Email" !important;
   }
 
   .admin-dashboard-page .users-section .dashboard-table td:nth-child(5)::before {
-    content: "App Status" !important;
+    content: "Mobile" !important;
   }
 
   .admin-dashboard-page .users-section .dashboard-table td:nth-child(6)::before {
+    content: "App Status" !important;
+  }
+
+  .admin-dashboard-page .users-section .dashboard-table td:nth-child(7)::before {
     content: "Actions" !important;
   }
 
