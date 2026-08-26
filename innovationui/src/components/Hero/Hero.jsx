@@ -13,14 +13,14 @@ const Hero = () => {
     minutes: 0
   });
 
-  // Set target date: 31st August
+  // Set target date: 12th September
   const getTargetDate = () => {
     const now = new Date();
     const currentYear = now.getFullYear();
-    let targetDate = new Date(currentYear, 7, 31);
+    let targetDate = new Date(currentYear, 8, 12);
 
     if (now > targetDate) {
-      targetDate = new Date(currentYear + 1, 7, 31);
+      targetDate = new Date(currentYear + 1, 8, 12);
     }
 
     return targetDate;
@@ -66,7 +66,7 @@ const Hero = () => {
           <div className="deadline-wrapper">
             <div className="deadline-line"></div>
             <p className="deadline-text">
-              Submit the entry before 31st August 2026
+              Submit the entry before 12th Sep 2026
             </p>
             <div className="deadline-line"></div>
           </div>
