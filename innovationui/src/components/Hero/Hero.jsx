@@ -33,7 +33,7 @@ const Hero = () => {
       const difference = targetDate - now;
 
       if (difference <= 0) {
-        setTimeLeft({ days: 0, hours: 0, minutes: 0 });
+        //({ days: 0, hours: 0, minutes: 0 });
         return;
       }
 
@@ -41,7 +41,7 @@ const Hero = () => {
       const hours = Math.floor((difference % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
       const minutes = Math.floor((difference % (1000 * 60 * 60)) / (1000 * 60));
 
-      setTimeLeft({ days, hours, minutes });
+      // setTimeLeft({ days, hours, minutes });
     };
 
     calculateTimeLeft();
@@ -56,7 +56,7 @@ const Hero = () => {
         <div className="hero-content">
           <h1 className="hero-title">
             <span className="hero-title-blue">Excellence in<br />Innovation Award</span><br />
-            <span className="hero-title-dark">for Healthcare <br/> Start-up of the year</span>
+            <span className="hero-title-dark">for Healthcare <br /> Start-up of the year</span>
           </h1>
 
           <Link to="/auth" className="apply-now-btn">
