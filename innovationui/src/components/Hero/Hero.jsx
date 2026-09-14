@@ -6,7 +6,7 @@ import './Hero.css';
 // At the top of your React file
 import '@fontsource/bodoni-moda'; // or use an import in your CSS
 
-const Hero = () => {
+const Hero = ({ onApplyClick }) => {
   const [timeLeft, setTimeLeft] = useState({
     days: 0,
     hours: 0,
@@ -59,9 +59,9 @@ const Hero = () => {
             <span className="hero-title-dark">for Healthcare <br /> Start-up of the year</span>
           </h1>
 
-          <Link to="/auth" className="apply-now-btn">
+          <button type="button" className="apply-now-btn" onClick={onApplyClick}>
             APPLY NOW <ArrowRight width={28} height={22} />
-          </Link>
+          </button>
 
           <div className="deadline-wrapper">
             <div className="deadline-line"></div>

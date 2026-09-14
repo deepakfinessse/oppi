@@ -29,6 +29,7 @@ function ScrollToTop() {
 function ProtectedRoute({ children, role }) {
   const session = getSession();
   if (!session?.token) return <Navigate to="/auth" replace />;
+  if (session.role === 'USER') return <Navigate to="/auth" replace />;
   if (role && session.role !== role && session.role !== 'ADMIN') return <Navigate to="/auth" replace />;
   return children;
 }
@@ -40,6 +41,8 @@ function App() {
       <Routes>
       <Route path="/" element={<Home />} />
       <Route path="/auth" element={<Auth />} />
+      <Route path="/register" element={<Navigate to="/auth" replace />} />
+      <Route path="/login" element={<Navigate to="/auth" replace />} />
       <Route path="/forgot-password" element={<ForgotPassword />} />
       <Route path="/reset-password" element={<ResetPassword />} />
       <Route path="/change-password" element={

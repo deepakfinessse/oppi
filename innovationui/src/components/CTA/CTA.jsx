@@ -4,7 +4,7 @@ import { motion } from 'framer-motion';
 import { ArrowRight } from 'lucide-react';
 import './CTA.css';
 
-const CTA = () => {
+const CTA = ({ onApplyClick }) => {
   return (
     <section className="cta-section">
       <div className="container">
@@ -23,9 +23,9 @@ const CTA = () => {
             Join India's most distinguished roster of pharmaceutical innovators.<br />
             Applications close on 12th Sep 2026
           </p>
-          <Link to="/auth" className="cta-btn">
+          <button type="button" className="cta-btn" onClick={onApplyClick}>
             APPLY NOW <ArrowRight width={28} height={22} />
-          </Link>
+          </button>
         </motion.div>
       </div>
     </section>

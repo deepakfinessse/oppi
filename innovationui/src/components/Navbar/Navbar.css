@@ -172,4 +172,22 @@
     top: 50%;
     transform: translateY(-50%);
   }
+
+  .mobile-only-action {
+    display: block;
+    width: 100%;
+    text-align: center;
+  }
+
+  .mobile-only-action .apply-btn {
+    display: inline-flex;
+    justify-content: center;
+    width: 100%;
+    max-width: 260px;
+    margin: 0.5rem auto 0;
+  }
+}
+
+.mobile-only-action {
+  display: none;
 }

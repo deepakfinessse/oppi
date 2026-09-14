@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useState } from 'react'
 import Navbar from '../../components/Navbar/Navbar'
 import Hero from '../../components/Hero/Hero'
 import Quote from '../../components/Quote/Quote'
@@ -7,20 +7,27 @@ import Rules from '../../components/Rules/Rules'
 import Jury from '../../components/Jury/Jury'
 import CTA from '../../components/CTA/CTA'
 import Footer from '../../components/Footer/Footer'
+import RegistrationClosedModal from '../../components/RegistrationClosedModal/RegistrationClosedModal'
 
 const Home = () => {
+  const [showClosedModal, setShowClosedModal] = useState(false);
+
   return (
     <div className="home-page">
-      <Navbar />
+      <Navbar onApplyClick={() => setShowClosedModal(true)} />
       <main>
-        <Hero />
+        <Hero onApplyClick={() => setShowClosedModal(true)} />
         <Quote />
         <WhyParticipate />
         <Rules />
         <Jury />
-        <CTA />
+        <CTA onApplyClick={() => setShowClosedModal(true)} />
       </main>
       <Footer />
+      <RegistrationClosedModal 
+        isOpen={showClosedModal} 
+        onClose={() => setShowClosedModal(false)} 
+      />
     </div>
   )
 }

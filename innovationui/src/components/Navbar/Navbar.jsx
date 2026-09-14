@@ -4,7 +4,7 @@ import { Menu, X, ArrowRight } from 'lucide-react';
 import oppiLogo from '../../assets/Oppi-logo.png';
 import './Navbar.css';
 
-const Navbar = () => {
+const Navbar = ({ onApplyClick }) => {
   const [isScrolled, setIsScrolled] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
@@ -24,6 +24,14 @@ const Navbar = () => {
     { name: 'HELP', href: '/Help_doc.pdf', target: '_blank', rel: 'noopener noreferrer' },
   ];
 
+  const handleApplyClick = (e) => {
+    e?.preventDefault();
+    setIsMobileMenuOpen(false);
+    if (onApplyClick) {
+      onApplyClick();
+    }
+  };
+
   return (
     <nav className={`navbar ${isScrolled ? 'scrolled' : ''}`}>
       <div className="container nav-container">
@@ -35,7 +43,7 @@ const Navbar = () => {
           {navLinks.map((link) => (
             <li key={link.name}>
               {/* Assuming these are anchor links for the homepage */}
-              <a 
+              <a
                 href={link.href.startsWith('/') || link.href.startsWith('http') ? link.href : `/${link.href}`}
                 target={link.target || undefined}
                 rel={link.rel || undefined}
@@ -45,12 +53,17 @@ const Navbar = () => {
               </a>
             </li>
           ))}
+          <li className="mobile-only-action">
+            <button type="button" className="apply-btn" onClick={handleApplyClick}>
+              APPLY NOW <ArrowRight width={23} height={18} />
+            </button>
+          </li>
         </ul>
 
         <div className="nav-action">
-          <Link to="/auth" className="apply-btn" onClick={() => setIsMobileMenuOpen(false)}>
+          <button type="button" className="apply-btn" onClick={handleApplyClick}>
             APPLY NOW <ArrowRight width={23} height={18} />
-          </Link>
+          </button>
         </div>
 
         <div className="mobile-toggle" onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}>

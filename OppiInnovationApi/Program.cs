@@ -468,10 +468,7 @@ auth.MapGet("/captcha", (ICaptchaService captchaService) =>
 auth.MapPost("/register", async (RegisterDto dto, InnovationDbContext db,
     JwtService jwt, AuditService audit, IValidator<RegisterDto> v, HttpContext ctx, IServiceScopeFactory scopeFactory, ICaptchaService captchaService) =>
 {
-    if (!await captchaService.ValidateCaptchaAsync(dto.CaptchaId, dto.CaptchaAnswer))
-    {
-        return Results.BadRequest(new { message = "Invalid or expired captcha" });
-    }
+    return Results.BadRequest(new { message = "Registrations are closed for this year" });
 
     var vr = await v.ValidateAsync(dto);
     if (!vr.IsValid) return Results.BadRequest(new { errors = vr.Errors.Select(e => e.ErrorMessage) });
@@ -528,6 +525,11 @@ auth.MapPost("/login", async (LoginDto dto, InnovationDbContext db, JwtService j
     {
         await audit.LogAsync(null, "LOGIN_FAILED", null, null, $"Email: {dto.Email}", GetIp(ctx));
         return Results.BadRequest(new { message = "Incorrect password" });
+    }
+
+    if (user.Role == "USER")
+    {
+        return Results.BadRequest(new { message = "Registrations are closed for this year" });
     }
 
     var at = jwt.GenerateAccessToken(user);

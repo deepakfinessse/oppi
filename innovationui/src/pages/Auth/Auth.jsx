@@ -1,7 +1,7 @@
 // pages/Auth/Auth.jsx
 import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { Eye, EyeOff, Info } from 'lucide-react';
+import { Eye, EyeOff, Info, AlertCircle } from 'lucide-react';
 import { api, saveSession } from '../../services/api';
 import Captcha from '../../components/Captcha/Captcha';
 import './Auth.css';
@@ -113,6 +113,11 @@ const Auth = () => {
         captchaId: captchaData.id,
         captchaAnswer: captchaData.captchaAnswer
       });
+      if (session.role === 'USER') {
+        setCaptchaTrigger(prev => prev + 1);
+        setErrors({ form: 'Registrations are closed for this year' });
+        return;
+      }
       saveSession(session);
       if (session.role === 'ADMIN') {
         navigate('/admin', { replace: true });
@@ -120,8 +125,6 @@ const Auth = () => {
         navigate('/validator', { replace: true });
       } else if (session.role === 'JURY') {
         navigate('/jury', { replace: true });
-      } else {
-        navigate('/application', { replace: true });
       }
     } catch (err) {
       setCaptchaTrigger(prev => prev + 1);
@@ -225,92 +228,46 @@ const Auth = () => {
                 </p>
               </div>
 
-              <form onSubmit={handleSubmit} className="auth-form">
-                {message && <div className="form-success">{message}</div>}
+              {!isLogin ? (
+                <div className="auth-closed-card-content">
+                  <div className="auth-closed-icon-badge">
+                    <AlertCircle size={38} />
+                  </div>
+                  <h3>Registrations Closed</h3>
+                  <p className="auth-closed-primary-msg">
+                    Registrations are closed for this year
+                  </p>
+                  <button 
+                    type="button" 
+                    className="submit-btn" 
+                    onClick={() => {
+                      setIsLogin(true);
+                      setErrors({});
+                      setMessage('');
+                    }}
+                    style={{ marginTop: '0.75rem' }}
+                  >
+                    GO TO LOG IN
+                  </button>
+                </div>
+              ) : (
+                <form onSubmit={handleSubmit} className="auth-form">
+                  {message && <div className="form-success">{message}</div>}
 
-                {/* REGISTER FIELDS */}
-                {!isLogin && (
-                  <>
-                    <div className="form-row">
-                      <div className="form-group">
-                        <label>First Name <span className="required">*</span></label>
-                        <input
-                          type="text"
-                          name="firstName"
-                          placeholder="First Name"
-                          value={formData.firstName}
-                          onChange={handleChange}
-                          required
-                        />
-                        {errors.firstName && <div className="field-error-text">{errors.firstName}</div>}
-                      </div>
-                      <div className="form-group">
-                        <label>Last Name <span className="required">*</span></label>
-                        <input
-                          type="text"
-                          name="lastName"
-                          placeholder="Last Name"
-                          value={formData.lastName}
-                          onChange={handleChange}
-                          required
-                        />
-                        {errors.lastName && <div className="field-error-text">{errors.lastName}</div>}
-                      </div>
-                    </div>
-
-                    <div className="form-row">
-                      <div className="form-group">
-                        <label>Mobile Number <span className="required">*</span></label>
-                        <div className="mobile-input-group">
-                          <div className="country-code">
-                            +91
-                          </div>
-                          <input
-                            type="tel"
-                            style={{"border": "0px"}}
-                            name="mobileNumber"
-                            placeholder="00000 00000"
-                            value={formData.mobileNumber}
-                            onChange={handleChange}
-                            required
-                          />
-                        </div>
-                        {errors.mobileNumber && <div className="field-error-text">{errors.mobileNumber}</div>}
-                      </div>
-                      <div className="form-group">
-                        <label>Email Id <span className="required">*</span></label>
-                        <input
-                          type="email"
-                          name="emailId"
-                          placeholder="xyz@gmail.com"
-                          value={formData.emailId}
-                          onChange={handleChange}
-                          required
-                        />
-                        {errors.emailId && <div className="field-error-text">{errors.emailId}</div>}
-                      </div>
-                    </div>
-                  </>
-                )}
-
-                {/* LOGIN FIELDS */}
-                {isLogin && (
+                  {/* LOGIN FIELDS */}
                   <div className="form-group">
                     <label>Email Id <span className="required">*</span></label>
                     <input
                       type="email"
                       name="emailId"
-                      placeholder="Enter your email address"
+                      placeholder="xyz@gmail.com"
                       value={formData.emailId}
                       onChange={handleChange}
                       required
                     />
                     {errors.emailId && <div className="field-error-text">{errors.emailId}</div>}
                   </div>
-                )}
 
-                {/* PASSWORD FIELDS */}
-                {isLogin ? (
                   <div className="form-group">
                     <label>Password <span className="required">*</span></label>
                     <div className="password-input-wrapper">
@@ -333,65 +290,8 @@ const Auth = () => {
                     </div>
                     {errors.password && <div className="field-error-text">{errors.password}</div>}
                   </div>
-                ) : (
-                  <>
-                    <div className="form-row">
-                      <div className="form-group">
-                        <label>Create Password <span className="required">*</span></label>
-                        <div className="password-input-wrapper">
-                          <input
-                            type={showPassword ? 'text' : 'password'}
-                            name="password"
-                            placeholder="Create a strong password"
-                            value={formData.password}
-                            onChange={handleChange}
-                            required
-                          />
-                          <button
-                            type="button"
-                            className="password-toggle-btn"
-                            onClick={() => setShowPassword(!showPassword)}
-                            aria-label={showPassword ? "Hide password" : "Show password"}
-                          >
-                            {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-                          </button>
-                        </div>
-                        {errors.password && <div className="field-error-text">{errors.password}</div>}
-                      </div>
 
-                      <div className="form-group">
-                        <label>Confirm Password <span className="required">*</span></label>
-                        <div className="password-input-wrapper">
-                          <input
-                            type={showConfirmPassword ? 'text' : 'password'}
-                            name="confirmPassword"
-                            placeholder="Confirm your password"
-                            value={formData.confirmPassword}
-                            onChange={handleChange}
-                            required
-                          />
-                          <button
-                            type="button"
-                            className="password-toggle-btn"
-                            onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                            aria-label={showConfirmPassword ? "Hide password" : "Show password"}
-                          >
-                            {showConfirmPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-                          </button>
-                        </div>
-                        {errors.confirmPassword && <div className="field-error-text">{errors.confirmPassword}</div>}
-                      </div>
-                    </div>
-
-                    <div className="password-instruction-msg" style={{ marginTop: '0.2rem' }}>
-                      <Info size={14} style={{ marginRight: '4px', verticalAlign: 'middle', flexShrink: 0 }} />
-                      <span>Password must contain at least 8 characters, including one uppercase letter (A–Z), one lowercase letter (a–z), and one number (0–9)</span>
-                    </div>
-                  </>
-                )}
-
-                {/* LOGIN OPTIONS */}
-                {isLogin && (
+                  {/* LOGIN OPTIONS */}
                   <div className="form-options">
                     <label className="checkbox-label">
                       <input type="checkbox" />
@@ -399,38 +299,20 @@ const Auth = () => {
                     </label>
                     <Link to="/forgot-password" className="forgot-link">Forgot Password?</Link>
                   </div>
-                )}
 
-                {isLogin && (
                   <Captcha
                     key={`login-${captchaTrigger}`}
                     onChange={setCaptchaData}
                     errors={errors}
                   />
-                )}
 
-                {!isLogin && (
-                  <Captcha
-                    key={`register-${captchaTrigger}`}
-                    onChange={setCaptchaData}
-                    errors={errors}
-                  />
-                )}
+                  {errors.form && <div className="form-error" style={{ marginBottom: '1rem' }}>{errors.form}</div>}
 
-                {errors.form && <div className="form-error" style={{ marginBottom: '1rem' }}>{errors.form}</div>}
-                
-                {!isLogin ? (
-                  <div className="register-actions-row">
-                    <button type="submit" className="submit-btn" disabled={isSubmitting}>
-                      {isSubmitting ? 'REGISTERING...' : 'REGISTER'}
-                    </button>
-                  </div>
-                ) : (
                   <button type="submit" className="submit-btn" disabled={isSubmitting}>
                     {isSubmitting ? 'LOGGING IN...' : 'LOG IN'}
                   </button>
-                )}
-              </form>
+                </form>
+              )}
             </div>
           </div>
         </div>
