@@ -524,7 +524,7 @@
 
 .preview-row {
   display: grid;
-  grid-template-columns: 280px 1fr;
+  grid-template-columns: 280px minmax(0, 1fr);
   gap: 2.5rem;
   padding: 1.1rem 1.75rem;
   border-bottom: 1px solid #f1f5f9;
@@ -556,6 +556,8 @@
   font-weight: 500;
   color: #64748b;
   line-height: 1.5;
+  min-width: 0;
+  overflow-wrap: break-word;
 }
 
 .preview-value {
@@ -563,7 +565,9 @@
   font-weight: 400;
   color: #1e293b;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
   word-break: break-word;
+  min-width: 0;
   line-height: 1.6;
 }
 

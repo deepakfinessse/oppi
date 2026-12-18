@@ -35,6 +35,7 @@ var allowedOrigins = builder.Configuration["AllowedOrigins"] ?? Environment.GetE
 
 builder.Services.AddDbContext<InnovationDbContext>(o => o.UseMySql(connStr, ServerVersion.AutoDetect(connStr)));
 builder.Services.AddScoped<JwtService>();
+builder.Services.AddSingleton<PasswordEncryptionService>();
 builder.Services.AddScoped<DomainService>();
 builder.Services.AddScoped<AuditService>();
 builder.Services.AddScoped<EmailService>();
@@ -188,6 +189,7 @@ using (var scope = app.Services.CreateScope())
                           `type` ENUM('VALIDATOR','JURY') NOT NULL DEFAULT 'JURY',
                           `sort_order` INT NOT NULL DEFAULT 0,
                           `instagram_url` VARCHAR(1000) NULL,
+                          `encrypted_password` TEXT NULL,
                           `created_at` DATETIME NOT NULL,
                           PRIMARY KEY (`id`)
                         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;";
@@ -218,6 +220,19 @@ using (var scope = app.Services.CreateScope())
                         using (var cmdAlter = conn.CreateCommand())
                         {
                             cmdAlter.CommandText = "ALTER TABLE `jury_members` ADD COLUMN `instagram_url` VARCHAR(1000) NULL";
+                            await cmdAlter.ExecuteNonQueryAsync();
+                        }
+                    }
+                }
+                using (var cmdCol = conn.CreateCommand())
+                {
+                    cmdCol.CommandText = "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'jury_members' AND column_name = 'encrypted_password'";
+                    var colCount = Convert.ToInt32(await cmdCol.ExecuteScalarAsync());
+                    if (colCount == 0)
+                    {
+                        using (var cmdAlter = conn.CreateCommand())
+                        {
+                            cmdAlter.CommandText = "ALTER TABLE `jury_members` ADD COLUMN `encrypted_password` TEXT NULL";
                             await cmdAlter.ExecuteNonQueryAsync();
                         }
                     }
@@ -283,6 +298,7 @@ using (var scope = app.Services.CreateScope())
 
         if (!db.JuryMembers.Any())
         {
+            var pwdEnc = scope.ServiceProvider.GetRequiredService<PasswordEncryptionService>();
             var seedData = new[]
             {
                 new { Name = "Ashutosh Pastor", Email = "ashutosh@oppi.com", Role = "Sr. Manager and Head - Incubation, Foundation for Innovation & Technology Transfer, IIT Delhi", ImageUrl = "/uploads/jury/Ashutosh-Pastor-with-round-bg.png", Type = "VALIDATOR", SortOrder = 1 },
@@ -321,6 +337,7 @@ using (var scope = app.Services.CreateScope())
                     ImageUrl = s.ImageUrl,
                     Type = s.Type,
                     SortOrder = s.SortOrder,
+                    EncryptedPassword = pwdEnc.Encrypt("OppiJury2026!"),
                     CreatedAt = DateTime.UtcNow
                 });
             }
@@ -589,7 +606,7 @@ auth.MapPost("/forgot-password", async (ForgotPasswordDto dto, InnovationDbConte
     return Results.Ok(new { message = "Password reset link sent to email" });
 });
 
-auth.MapPost("/reset-password", async (ResetPasswordDto dto, InnovationDbContext db, JwtService jwt, ICaptchaService captchaService) =>
+auth.MapPost("/reset-password", async (ResetPasswordDto dto, InnovationDbContext db, JwtService jwt, ICaptchaService captchaService, PasswordEncryptionService pwdEnc) =>
 {
     if (!await captchaService.ValidateCaptchaAsync(dto.CaptchaId, dto.CaptchaAnswer))
     {
@@ -628,12 +645,17 @@ auth.MapPost("/reset-password", async (ResetPasswordDto dto, InnovationDbContext
     }
 
     user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(dto.Password);
+    var juryMember = await db.JuryMembers.FirstOrDefaultAsync(m => m.Email == user.Email);
+    if (juryMember != null)
+    {
+        juryMember.EncryptedPassword = pwdEnc.Encrypt(dto.Password);
+    }
     await db.SaveChangesAsync();
 
     return Results.Ok(new { message = "Password has been reset successfully." });
 });
 
-auth.MapPost("/change-password", async (ChangePasswordDto dto, HttpContext ctx, InnovationDbContext db, ICaptchaService captchaService) =>
+auth.MapPost("/change-password", async (ChangePasswordDto dto, HttpContext ctx, InnovationDbContext db, ICaptchaService captchaService, PasswordEncryptionService pwdEnc) =>
 {
     if (!await captchaService.ValidateCaptchaAsync(dto.CaptchaId, dto.CaptchaAnswer))
     {
@@ -655,6 +677,11 @@ auth.MapPost("/change-password", async (ChangePasswordDto dto, HttpContext ctx, 
     }
 
     user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(dto.New_Password);
+    var juryMember = await db.JuryMembers.FirstOrDefaultAsync(m => m.Email == user.Email);
+    if (juryMember != null)
+    {
+        juryMember.EncryptedPassword = pwdEnc.Encrypt(dto.New_Password);
+    }
     await db.SaveChangesAsync();
     return Results.Ok(new { message = "Password changed" });
 }).RequireAuthorization();
@@ -1024,7 +1051,7 @@ api.MapPost("/admin/reminders/trigger", async (HttpContext ctx, InnovationDbCont
     return Results.Ok(new { message = "Reminder email check triggered successfully" });
 });
 
-api.MapPut("/admin/users/{id}", async (int id, UserUpdateDto dto, InnovationDbContext db, HttpContext ctx, AuditService audit) =>
+api.MapPut("/admin/users/{id}", async (int id, UserUpdateDto dto, InnovationDbContext db, HttpContext ctx, AuditService audit, PasswordEncryptionService pwdEnc) =>
 {
     var uid = GetUid(ctx); if (uid == null) return Results.Unauthorized();
     var admin = await db.Users.FindAsync(uid.Value);
@@ -1039,6 +1066,7 @@ api.MapPut("/admin/users/{id}", async (int id, UserUpdateDto dto, InnovationDbCo
         return Results.BadRequest(new { message = "Email is already in use by another user" });
     }
 
+    var oldEmail = user.Email;
     user.FirstName = dto.FirstName;
     user.LastName = dto.LastName;
     user.Email = dto.Email;
@@ -1048,6 +1076,11 @@ api.MapPut("/admin/users/{id}", async (int id, UserUpdateDto dto, InnovationDbCo
     if (!string.IsNullOrWhiteSpace(dto.Password))
     {
         user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(dto.Password);
+        var juryMember = await db.JuryMembers.FirstOrDefaultAsync(m => m.Email == oldEmail || m.Email == dto.Email);
+        if (juryMember != null)
+        {
+            juryMember.EncryptedPassword = pwdEnc.Encrypt(dto.Password);
+        }
     }
 
     await db.SaveChangesAsync();
@@ -1092,7 +1125,7 @@ api.MapGet("/admin/applications", async (HttpContext ctx, InnovationDbContext db
     return Results.Ok(apps);
 });
 
-api.MapPost("/admin/jury", async (HttpRequest req, InnovationDbContext db, IStorageService storage, HttpContext ctx, AuditService audit, IServiceScopeFactory scopeFactory) =>
+api.MapPost("/admin/jury", async (HttpRequest req, InnovationDbContext db, IStorageService storage, HttpContext ctx, AuditService audit, IServiceScopeFactory scopeFactory, PasswordEncryptionService pwdEnc) =>
 {
     var uid = GetUid(ctx); if (uid == null) return Results.Unauthorized();
     var user = await db.Users.FindAsync(uid.Value);
@@ -1196,6 +1229,7 @@ api.MapPost("/admin/jury", async (HttpRequest req, InnovationDbContext db, IStor
         SortOrder = sortOrder,
         ImageUrl = imageUrl,
         InstagramUrl = string.IsNullOrWhiteSpace(instagramUrl) ? null : instagramUrl,
+        EncryptedPassword = !string.IsNullOrWhiteSpace(password) ? pwdEnc.Encrypt(password) : null,
         CreatedAt = DateTime.UtcNow
     };
 
@@ -1218,10 +1252,10 @@ api.MapPost("/admin/jury", async (HttpRequest req, InnovationDbContext db, IStor
         }
     });
 
-    return Results.Ok(member);
+    return Results.Ok(new { member.Id, member.Name, member.Email, member.Role, member.ImageUrl, member.Type, member.SortOrder, member.InstagramUrl, member.CreatedAt });
 });
 
-api.MapPut("/admin/jury/{id}", async (int id, HttpRequest req, InnovationDbContext db, IStorageService storage, HttpContext ctx, AuditService audit, IServiceScopeFactory scopeFactory) =>
+api.MapPut("/admin/jury/{id}", async (int id, HttpRequest req, InnovationDbContext db, IStorageService storage, HttpContext ctx, AuditService audit, IServiceScopeFactory scopeFactory, PasswordEncryptionService pwdEnc) =>
 {
     var uid = GetUid(ctx); if (uid == null) return Results.Unauthorized();
     var user = await db.Users.FindAsync(uid.Value);
@@ -1276,6 +1310,7 @@ api.MapPut("/admin/jury/{id}", async (int id, HttpRequest req, InnovationDbConte
         if (!string.IsNullOrWhiteSpace(password))
         {
             associatedUser.PasswordHash = BCrypt.Net.BCrypt.HashPassword(password);
+            member.EncryptedPassword = pwdEnc.Encrypt(password);
         }
     }
     else
@@ -1283,19 +1318,21 @@ api.MapPut("/admin/jury/{id}", async (int id, HttpRequest req, InnovationDbConte
         var parts = name.Split(' ', 2);
         var firstName = parts[0];
         var lastName = parts.Length > 1 ? parts[1] : "";
+        var effectivePassword = string.IsNullOrWhiteSpace(password) ? "OppiJury2026!" : password;
 
         var newUser = new User
         {
             FirstName = firstName,
             LastName = lastName,
             Email = email,
-            PasswordHash = BCrypt.Net.BCrypt.HashPassword(string.IsNullOrWhiteSpace(password) ? "OppiJury2026!" : password),
+            PasswordHash = BCrypt.Net.BCrypt.HashPassword(effectivePassword),
             Role = type,
             IsActive = true,
             IsDeleted = false,
             CreatedAt = DateTime.UtcNow
         };
         db.Users.Add(newUser);
+        member.EncryptedPassword = pwdEnc.Encrypt(effectivePassword);
     }
 
     member.Name = name;
@@ -1352,7 +1389,27 @@ api.MapPut("/admin/jury/{id}", async (int id, HttpRequest req, InnovationDbConte
         });
     }
 
-    return Results.Ok(member);
+    return Results.Ok(new { member.Id, member.Name, member.Email, member.Role, member.ImageUrl, member.Type, member.SortOrder, member.InstagramUrl, member.CreatedAt });
+});
+
+api.MapGet("/admin/jury/{id}/password", async (int id, InnovationDbContext db, HttpContext ctx, PasswordEncryptionService pwdEnc) =>
+{
+    var uid = GetUid(ctx); if (uid == null) return Results.Unauthorized();
+    var user = await db.Users.FindAsync(uid.Value);
+    if (user?.Role != "ADMIN") return Results.Forbid();
+
+    var member = await db.JuryMembers.FindAsync(id);
+    if (member == null) return Results.NotFound(new { message = "Jury member not found" });
+
+    var password = pwdEnc.Decrypt(member.EncryptedPassword);
+    return Results.Ok(new
+    {
+        id = member.Id,
+        name = member.Name,
+        email = member.Email,
+        hasPassword = !string.IsNullOrEmpty(password),
+        password
+    });
 });
 
 api.MapPut("/admin/jury/reorder", async (List<JuryReorderDto> items, InnovationDbContext db, HttpContext ctx, AuditService audit) =>
@@ -1512,10 +1569,10 @@ api.MapGet("/validator/applications", async (HttpContext ctx, InnovationDbContex
         .Select(a => new { a.Id, a.Status, submitted_at = a.SubmittedAt, user_name = a.User.FirstName + " " + a.User.LastName,
             user_email = a.User.Email, company = a.PersonalInfo != null ? a.PersonalInfo.CompanyName : null,
             remarks = a.Remarks,
-            is_approved = db.ValidatorReviews.Any(vr => vr.ApplicationId == a.Id && vr.ValidatorId == uid.Value && !vr.IsDraft),
+            is_approved = a.Status != "VALIDATOR_REJECTED" && db.ValidatorReviews.Any(vr => vr.ApplicationId == a.Id && vr.ValidatorId == uid.Value && !vr.IsDraft),
             draft_scores = db.ValidatorReviews
                 .Where(vr => vr.ApplicationId == a.Id && vr.ValidatorId == uid.Value)
-                .Select(vr => new { vr.InnovationIpScore, vr.TeamStrengthScore, vr.BusinessPlanScore, vr.ImpactScore, vr.Remarks })
+                .Select(vr => new { vr.InnovationIpScore, vr.TeamStrengthScore, vr.BusinessPlanScore, vr.ImpactScore, vr.WeightedScore, vr.IsDraft, vr.Remarks })
                 .FirstOrDefault()
         })
         .ToListAsync();
@@ -1627,6 +1684,50 @@ api.MapPost("/validator/reject/{appId}", async (int appId, RejectionDto dto, Inn
     {
         return Results.BadRequest(new { message = "Remarks are mandatory for rejection." });
     }
+
+    int ip = dto.InnovationIpScore ?? 0;
+    int team = dto.TeamStrengthScore ?? 0;
+    int biz = dto.BusinessPlanScore ?? 0;
+    int impact = dto.ImpactScore ?? 0;
+    bool hasAnyScore = ip > 0 || team > 0 || biz > 0 || impact > 0;
+
+    if (hasAnyScore)
+    {
+        if (ip < 0 || ip > 5 || team < 0 || team > 5 || biz < 0 || biz > 5 || impact < 0 || impact > 5)
+        {
+            return Results.BadRequest(new { message = "Scores must be between 0 and 5." });
+        }
+
+        double weightedScore = ip * 0.25 + team * 0.25 + biz * 0.25 + impact * 0.25;
+        var review = await db.ValidatorReviews.FirstOrDefaultAsync(vr => vr.ApplicationId == appId && vr.ValidatorId == uid.Value);
+        if (review == null)
+        {
+            review = new ValidatorReview
+            {
+                ApplicationId = appId,
+                ValidatorId = uid.Value,
+                CreatedAt = DateTime.UtcNow
+            };
+            db.ValidatorReviews.Add(review);
+        }
+        review.InnovationIpScore = ip;
+        review.TeamStrengthScore = team;
+        review.BusinessPlanScore = biz;
+        review.ImpactScore = impact;
+        review.WeightedScore = weightedScore;
+        review.IsDraft = true;
+        review.Remarks = dto.Remarks;
+    }
+    else
+    {
+        var existingReview = await db.ValidatorReviews.FirstOrDefaultAsync(vr => vr.ApplicationId == appId && vr.ValidatorId == uid.Value);
+        if (existingReview != null)
+        {
+            existingReview.IsDraft = true;
+            existingReview.Remarks = dto.Remarks;
+        }
+    }
+
     a.Status = "VALIDATOR_REJECTED"; a.ValidatorId = uid; a.ValidatorActionAt = DateTime.UtcNow;
     a.Remarks = dto.Remarks;
     await db.SaveChangesAsync();
@@ -1654,12 +1755,13 @@ api.MapGet("/jury/applications", async (HttpContext ctx, InnovationDbContext db)
         .OrderByDescending(a => a.JuryActionAt ?? a.ValidatorActionAt ?? a.SubmittedAt ?? a.CreatedAt)
         .ThenByDescending(a => a.Id)
         .Select(a => new { a.Id, a.Status, submitted_at = a.SubmittedAt, user_name = a.User.FirstName + " " + a.User.LastName,
+            user_email = a.User.Email,
             company = a.PersonalInfo != null ? a.PersonalInfo.CompanyName : null,
             remarks = a.Remarks,
             is_approved = reviewedAppIds.Contains(a.Id),
             draft_scores = db.JuryReviews
                 .Where(jr => jr.ApplicationId == a.Id && jr.JuryId == uid.Value)
-                .Select(jr => new { jr.InnovationIpScore, jr.TeamStrengthScore, jr.BusinessPlanScore, jr.ImpactScore, jr.Remarks })
+                .Select(jr => new { jr.InnovationIpScore, jr.TeamStrengthScore, jr.BusinessPlanScore, jr.ImpactScore, jr.WeightedScore, jr.IsDraft, jr.Remarks })
                 .FirstOrDefault()
         })
         .ToListAsync();

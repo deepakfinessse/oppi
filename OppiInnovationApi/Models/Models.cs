@@ -170,6 +170,7 @@ public class JuryMember
     public string Type { get; set; } = "JURY"; // Can be "VALIDATOR" or "JURY"
     public int SortOrder { get; set; } = 0;
     public string? InstagramUrl { get; set; }
+    public string? EncryptedPassword { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }
 

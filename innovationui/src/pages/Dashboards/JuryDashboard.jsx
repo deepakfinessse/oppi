@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api, clearSession, getSession } from '../../services/api';
-import { Eye, ArrowRight } from 'lucide-react';
+import { Eye, ArrowRight, Download } from 'lucide-react';
+import * as XLSX from 'xlsx';
 import DashboardLayout from '../../components/DashboardLayout/DashboardLayout';
 import './Dashboards.css';
 
@@ -127,6 +128,53 @@ export default function JuryDashboard() {
   const pendingApps = apps.filter(a => !a.is_approved);
   const approvedApps = apps.filter(a => a.is_approved);
 
+  const getJuryScore = (app) => {
+    const ds = app.draft_scores;
+    if (!ds) return '—';
+    const ip = ds.innovationIpScore || 0;
+    const team = ds.teamStrengthScore || 0;
+    const biz = ds.businessPlanScore || 0;
+    const impact = ds.impactScore || 0;
+    if (typeof ds.weightedScore === 'number' && ds.weightedScore > 0) {
+      return Number(ds.weightedScore.toFixed(2));
+    }
+    if (ip || team || biz || impact) {
+      return Number(
+        (ip * WEIGHTS.innovationIp + team * WEIGHTS.teamStrength + biz * WEIGHTS.businessPlan + impact * WEIGHTS.impact).toFixed(2)
+      );
+    }
+    return '—';
+  };
+
+  const handleDownloadExcel = (list, filename, sheetName) => {
+    const headers = ['App ID', 'Applicant', 'Email', 'Company', 'Scores', 'Remarks'];
+    const rows = list.map(a => [
+      a.id,
+      a.user_name || '',
+      a.user_email || '',
+      a.company || '—',
+      getJuryScore(a),
+      a.draft_scores?.remarks || '—'
+    ]);
+
+    const sheetData = [headers, ...rows];
+    const worksheet = XLSX.utils.aoa_to_sheet(sheetData);
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, sheetName);
+
+    const maxLens = headers.map((h, i) => {
+      let maxLen = h.length;
+      rows.forEach(r => {
+        const valStr = String(r[i] ?? '');
+        if (valStr.length > maxLen) maxLen = valStr.length;
+      });
+      return { wch: Math.min(maxLen + 3, 60) };
+    });
+    worksheet['!cols'] = maxLens;
+
+    XLSX.writeFile(workbook, filename);
+  };
+
   if (loading) return <div className="dashboard-loading">Loading...</div>;
 
   return (
@@ -140,7 +188,24 @@ export default function JuryDashboard() {
           {error && <div className="dashboard-error">{error}</div>}
           <br />
           <div className="dashboard-section">
-            <h3>Applications Pending Final Approval ({pendingApps.length})</h3>
+            <div className="dashboard-section-header">
+              <h3>Applications Pending Final Approval ({pendingApps.length})</h3>
+              <div className="admin-header-actions">
+                <button
+                  className="btn-download"
+                  onClick={() => handleDownloadExcel(pendingApps, 'jury_pending_applications.xlsx', 'Pending Applications')}
+                >
+                  DOWNLOAD EXCEL <Download size={14} />
+                </button>
+                <button
+                  className="btn-download"
+                  style={{ background: '#1e40af' }}
+                  onClick={() => handleDownloadExcel([...pendingApps, ...approvedApps], 'jury_all_applications.xlsx', 'All Applications')}
+                >
+                  DOWNLOAD ALL <Download size={14} />
+                </button>
+              </div>
+            </div>
             <div className="table-responsive">
               <table className="dashboard-table">
                 <thead>
@@ -174,7 +239,17 @@ export default function JuryDashboard() {
           </div>
 
           <div className="dashboard-section" style={{ marginTop: '30px' }}>
-            <h3>Approved Applications ({approvedApps.length})</h3>
+            <div className="dashboard-section-header">
+              <h3>Approved Applications ({approvedApps.length})</h3>
+              <div className="admin-header-actions">
+                <button
+                  className="btn-download"
+                  onClick={() => handleDownloadExcel(approvedApps, 'jury_approved_applications.xlsx', 'Approved Applications')}
+                >
+                  DOWNLOAD EXCEL <Download size={14} />
+                </button>
+              </div>
+            </div>
             <div className="table-responsive">
               <table className="dashboard-table">
                 <thead>

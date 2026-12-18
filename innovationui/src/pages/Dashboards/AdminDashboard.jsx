@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowRight, ChevronDown, Download, Eye, EyeOff, Edit, GripVertical, ArrowUp, ArrowDown } from 'lucide-react';
+import { ArrowRight, ChevronDown, Download, Eye, EyeOff, Edit, GripVertical, ArrowUp, ArrowDown, KeyRound, Copy, Check } from 'lucide-react';
 import { api, clearSession, getFileUrl, formatIST } from '../../services/api';
 import DashboardLayout from '../../components/DashboardLayout/DashboardLayout';
 import * as XLSX from 'xlsx';
@@ -54,6 +54,18 @@ export default function AdminDashboard() {
   const [juryModalSubmitting, setJuryModalSubmitting] = useState(false);
   const [imagePreviewUrl, setImagePreviewUrl] = useState('');
   const [showJuryPassword, setShowJuryPassword] = useState(false);
+  const [initialJuryPassword, setInitialJuryPassword] = useState('');
+  const [loadingJuryPassword, setLoadingJuryPassword] = useState(false);
+  const [juryHasStoredPassword, setJuryHasStoredPassword] = useState(false);
+  const juryPasswordTouchedRef = useRef(false);
+  const activeJuryEditIdRef = useRef(null);
+
+  // View Jury Password modal states
+  const [showViewPasswordModal, setShowViewPasswordModal] = useState(false);
+  const [viewPasswordMember, setViewPasswordMember] = useState(null);
+  const [viewPasswordData, setViewPasswordData] = useState({ loading: false, password: '', hasPassword: false, error: '' });
+  const [revealModalPassword, setRevealModalPassword] = useState(true);
+  const [copiedPassword, setCopiedPassword] = useState(false);
 
   // Jury delete confirmation states
   const [showJuryDeleteConfirm, setShowJuryDeleteConfirm] = useState(false);
@@ -145,7 +157,9 @@ export default function AdminDashboard() {
     }
   };
 
-  const handleEditJuryMember = (member) => {
+  const handleEditJuryMember = async (member) => {
+    activeJuryEditIdRef.current = member.id;
+    juryPasswordTouchedRef.current = false;
     setSelectedJuryMember(member);
     setJuryForm({
       name: member.name || '',
@@ -163,10 +177,69 @@ export default function AdminDashboard() {
     setImagePreviewUrl(member.imageUrl ? getFileUrl(member.imageUrl) : '');
     setJuryModalError('');
     setShowJuryPassword(false);
+    setInitialJuryPassword('');
+    setJuryHasStoredPassword(false);
+    setLoadingJuryPassword(true);
     setShowJuryModal(true);
+
+    try {
+      const res = await api.getJuryMemberPassword(member.id);
+      if (activeJuryEditIdRef.current !== member.id) return;
+      if (res?.hasPassword && res?.password) {
+        setInitialJuryPassword(res.password);
+        setJuryHasStoredPassword(true);
+        if (!juryPasswordTouchedRef.current) {
+          setJuryForm(prev => ({ ...prev, password: res.password }));
+        }
+      }
+    } catch {
+      // Keep password blank if fetch fails
+    } finally {
+      if (activeJuryEditIdRef.current === member.id) {
+        setLoadingJuryPassword(false);
+      }
+    }
+  };
+
+  const handleViewJuryPassword = async (member) => {
+    setViewPasswordMember(member);
+    setRevealModalPassword(true);
+    setCopiedPassword(false);
+    setViewPasswordData({ loading: true, password: '', hasPassword: false, error: '' });
+    setShowViewPasswordModal(true);
+
+    try {
+      const res = await api.getJuryMemberPassword(member.id);
+      setViewPasswordData({
+        loading: false,
+        password: res?.password || '',
+        hasPassword: Boolean(res?.hasPassword && res?.password),
+        error: ''
+      });
+    } catch (err) {
+      setViewPasswordData({
+        loading: false,
+        password: '',
+        hasPassword: false,
+        error: err.message || 'Failed to fetch password.'
+      });
+    }
+  };
+
+  const handleCopyPassword = async () => {
+    if (!viewPasswordData.password) return;
+    try {
+      await navigator.clipboard.writeText(viewPasswordData.password);
+      setCopiedPassword(true);
+      setTimeout(() => setCopiedPassword(false), 2000);
+    } catch {
+      // Fallback ignored if clipboard blocked
+    }
   };
 
   const handleAddJuryMember = () => {
+    activeJuryEditIdRef.current = null;
+    juryPasswordTouchedRef.current = false;
     setSelectedJuryMember(null);
     setJuryForm({
       name: '',
@@ -184,15 +257,23 @@ export default function AdminDashboard() {
     setImagePreviewUrl('');
     setJuryModalError('');
     setShowJuryPassword(false);
+    setInitialJuryPassword('');
+    setJuryHasStoredPassword(false);
+    setLoadingJuryPassword(false);
     setShowJuryModal(true);
   };
 
   const handleCloseJuryModal = () => {
+    activeJuryEditIdRef.current = null;
+    juryPasswordTouchedRef.current = false;
     if (imagePreviewUrl && imagePreviewUrl.startsWith('blob:')) {
       URL.revokeObjectURL(imagePreviewUrl);
     }
     setImagePreviewUrl('');
     setShowJuryPassword(false);
+    setInitialJuryPassword('');
+    setJuryHasStoredPassword(false);
+    setLoadingJuryPassword(false);
     setShowJuryModal(false);
   };
 
@@ -317,7 +398,10 @@ export default function AdminDashboard() {
       const formData = new FormData();
       formData.append('name', juryForm.name);
       formData.append('email', juryForm.email);
-      formData.append('password', juryForm.password);
+      const passwordToSend = selectedJuryMember
+        ? (juryPasswordTouchedRef.current && juryForm.password !== initialJuryPassword ? juryForm.password : '')
+        : juryForm.password;
+      formData.append('password', passwordToSend);
       formData.append('role', juryForm.role);
       formData.append('type', juryForm.type);
       formData.append('sortOrder', juryForm.sortOrder);
@@ -780,6 +864,13 @@ export default function AdminDashboard() {
                     <td>{m.sortOrder}</td>
                     <td>
                       <div className="action-buttons">
+                        <button
+                          className="btn-action view"
+                          onClick={() => handleViewJuryPassword(m)}
+                          title="View Password"
+                        >
+                          <KeyRound size={16} />
+                        </button>
                         <button className="btn-action edit" onClick={() => handleEditJuryMember(m)} title="Edit Member">
                           <Edit size={16} />
                         </button>
@@ -1115,15 +1206,25 @@ export default function AdminDashboard() {
                       type={showJuryPassword ? "text" : "password"}
                       required={!selectedJuryMember}
                       value={juryForm.password}
-                      onChange={(e) => setJuryForm(prev => ({ ...prev, password: e.target.value }))}
+                      onChange={(e) => {
+                        juryPasswordTouchedRef.current = true;
+                        setJuryForm(prev => ({ ...prev, password: e.target.value }));
+                      }}
                       className="modal-input"
-                      placeholder={selectedJuryMember ? "Leave blank for current Password" : "Enter login password"}
+                      placeholder={
+                        selectedJuryMember
+                          ? (loadingJuryPassword
+                              ? "Loading password..."
+                              : (juryHasStoredPassword ? "Leave blank to keep current password" : "Not saved yet — enter password to set"))
+                          : "Enter login password"
+                      }
                     />
                     <button
                       type="button"
                       className="password-toggle-btn"
                       onClick={() => setShowJuryPassword(!showJuryPassword)}
                       aria-label={showJuryPassword ? "Hide password" : "Show password"}
+                      title={showJuryPassword ? "Hide password" : "View password"}
                     >
                       {showJuryPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                     </button>
@@ -1230,6 +1331,83 @@ export default function AdminDashboard() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {showViewPasswordModal && viewPasswordMember && (
+        <div className="modal-overlay">
+          <div className="modal-container user-edit-modal" style={{ maxWidth: '440px' }}>
+            <div className="modal-header">
+              <h3>Jury Member Password</h3>
+              <button className="modal-close-btn" onClick={() => setShowViewPasswordModal(false)}>&times;</button>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginTop: '8px' }}>
+              <div>
+                <div className="modal-label">Member</div>
+                <div style={{ fontWeight: 600, color: '#0f172a' }}>{viewPasswordMember.name}</div>
+                <div style={{ fontSize: '0.85rem', color: '#64748b' }}>{viewPasswordMember.email}</div>
+              </div>
+
+              {viewPasswordData.loading ? (
+                <div style={{ color: '#64748b', fontSize: '0.9rem', padding: '12px 0' }}>Loading password...</div>
+              ) : viewPasswordData.error ? (
+                <div className="dashboard-error" style={{ marginBottom: 0 }}>{viewPasswordData.error}</div>
+              ) : viewPasswordData.hasPassword ? (
+                <div>
+                  <label className="modal-label">Set Password</label>
+                  <div className="password-input-wrapper">
+                    <input
+                      type={revealModalPassword ? 'text' : 'password'}
+                      readOnly
+                      value={viewPasswordData.password}
+                      className="modal-input"
+                      style={{ paddingRight: '5rem' }}
+                    />
+                    <button
+                      type="button"
+                      className="password-toggle-btn"
+                      style={{ right: '2.5rem' }}
+                      onClick={() => setRevealModalPassword(prev => !prev)}
+                      title={revealModalPassword ? 'Hide password' : 'Show password'}
+                    >
+                      {revealModalPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                    </button>
+                    <button
+                      type="button"
+                      className="password-toggle-btn"
+                      onClick={handleCopyPassword}
+                      title={copiedPassword ? 'Copied!' : 'Copy password'}
+                    >
+                      {copiedPassword ? <Check size={18} color="#16a34a" /> : <Copy size={18} />}
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '12px', fontSize: '0.875rem', color: '#475569' }}>
+                  No viewable password is saved for this member yet. Click <strong>Set Password</strong> to set or update their password so it can be viewed here.
+                </div>
+              )}
+
+              <div className="modal-actions">
+                <button type="button" className="btn-modal-cancel" onClick={() => setShowViewPasswordModal(false)}>
+                  Close
+                </button>
+                {!viewPasswordData.loading && !viewPasswordData.hasPassword && (
+                  <button
+                    type="button"
+                    className="btn-modal-save"
+                    onClick={() => {
+                      const member = viewPasswordMember;
+                      setShowViewPasswordModal(false);
+                      handleEditJuryMember(member);
+                    }}
+                  >
+                    Set Password
+                  </button>
+                )}
+              </div>
+            </div>
           </div>
         </div>
       )}

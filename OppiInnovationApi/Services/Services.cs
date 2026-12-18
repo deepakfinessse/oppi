@@ -226,3 +226,73 @@ public class AzureBlobStorageService : IStorageService
         catch { /* Ignore errors on delete */ }
     }
 }
+
+public class PasswordEncryptionService
+{
+    private const string VersionPrefix = "v1:";
+    private const int NonceSize = 12;
+    private const int TagSize = 16;
+    private readonly byte[] _key;
+
+    public PasswordEncryptionService(IConfiguration config)
+    {
+        var secret = config["JwtSettings:Key"]
+            ?? Environment.GetEnvironmentVariable("JWT_KEY")
+            ?? throw new Exception("JWT_KEY missing");
+        _key = SHA256.HashData(Encoding.UTF8.GetBytes($"{secret}:JuryPasswordEncryption"));
+    }
+
+    public string Encrypt(string plaintext)
+    {
+        if (string.IsNullOrEmpty(plaintext)) return string.Empty;
+
+        var nonce = RandomNumberGenerator.GetBytes(NonceSize);
+        var plaintextBytes = Encoding.UTF8.GetBytes(plaintext);
+        var ciphertext = new byte[plaintextBytes.Length];
+        var tag = new byte[TagSize];
+
+        using (var aes = new AesGcm(_key, TagSize))
+        {
+            aes.Encrypt(nonce, plaintextBytes, ciphertext, tag);
+        }
+
+        var combined = new byte[NonceSize + TagSize + ciphertext.Length];
+        Buffer.BlockCopy(nonce, 0, combined, 0, NonceSize);
+        Buffer.BlockCopy(tag, 0, combined, NonceSize, TagSize);
+        Buffer.BlockCopy(ciphertext, 0, combined, NonceSize + TagSize, ciphertext.Length);
+
+        return VersionPrefix + Convert.ToBase64String(combined);
+    }
+
+    public string? Decrypt(string? encrypted)
+    {
+        if (string.IsNullOrWhiteSpace(encrypted)) return null;
+        if (!encrypted.StartsWith(VersionPrefix, StringComparison.Ordinal)) return null;
+
+        try
+        {
+            var combined = Convert.FromBase64String(encrypted[VersionPrefix.Length..]);
+            if (combined.Length < NonceSize + TagSize) return null;
+
+            var nonce = new byte[NonceSize];
+            var tag = new byte[TagSize];
+            var ciphertext = new byte[combined.Length - NonceSize - TagSize];
+
+            Buffer.BlockCopy(combined, 0, nonce, 0, NonceSize);
+            Buffer.BlockCopy(combined, NonceSize, tag, 0, TagSize);
+            Buffer.BlockCopy(combined, NonceSize + TagSize, ciphertext, 0, ciphertext.Length);
+
+            var plaintextBytes = new byte[ciphertext.Length];
+            using (var aes = new AesGcm(_key, TagSize))
+            {
+                aes.Decrypt(nonce, ciphertext, tag, plaintextBytes);
+            }
+
+            return Encoding.UTF8.GetString(plaintextBytes);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+}

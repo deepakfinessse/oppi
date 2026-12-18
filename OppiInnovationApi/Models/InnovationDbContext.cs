@@ -190,6 +190,7 @@ public class InnovationDbContext : DbContext
             e.Property(x => x.ImageUrl).HasColumnName("image_url").HasMaxLength(1000);
             e.Property(x => x.Type).HasColumnName("type").HasColumnType("enum('VALIDATOR','JURY')").HasDefaultValue("JURY");
             e.Property(x => x.SortOrder).HasColumnName("sort_order").HasDefaultValue(0);
+            e.Property(x => x.EncryptedPassword).HasColumnName("encrypted_password").HasColumnType("text");
             e.Property(x => x.CreatedAt).HasColumnName("created_at");
         });
     }

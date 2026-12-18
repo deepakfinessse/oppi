@@ -216,6 +216,7 @@ export const api = {
     body: { Old_Password: oldPassword, New_Password: newPassword, CaptchaId: captchaId, CaptchaAnswer: captchaAnswer }
   }),
   getJuryMembers: () => request('/jury-members'),
+  getJuryMemberPassword: (id) => request(`/admin/jury/${id}/password`),
   createJuryMember: (formData) => request('/admin/jury', { method: 'POST', body: formData }),
   updateJuryMember: (id, formData) => request(`/admin/jury/${id}`, { method: 'PUT', body: formData }),
   reorderJuryMembers: (items) => request('/admin/jury/reorder', { method: 'PUT', body: items }),
